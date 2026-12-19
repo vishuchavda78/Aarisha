@@ -798,8 +798,10 @@ document.addEventListener('DOMContentLoaded', () => {
   renderCart();
 
   const displayNames = { Earrings: 'Earrings', Rings: 'Rings', Bracelets: 'Bracelets', NeckPieces: 'Neck Pieces' };
+  let collectionRequestSeq = 0;
 
   async function openCollectionModal(category) {
+    const requestToken = ++collectionRequestSeq;
     lastFocusedModal = document.activeElement;
     let products = [];
     const title = displayNames[category] || category;
@@ -808,22 +810,35 @@ document.addEventListener('DOMContentLoaded', () => {
     modalGrid.innerHTML = '';
 
     try {
-      const response = await fetch(`${API_BASE_URL}/products/${apiCategories[category]}`);
+      const response = await fetch(`${API_BASE_URL}/products/${apiCategories[category]}`, { cache: 'no-store' });
       if (!response.ok) throw new Error('Unable to load products.');
-      products = (await response.json()).map(product => {
-        const hasDiscount = !!(product.original_price && Number(product.price) < Number(product.original_price));
-        return {
-          ...product,
-          src: product.image_url,
-          price: money(product.price),
-          originalPriceFormatted: hasDiscount ? money(product.original_price) : null,
-          hasDiscount
-        };
-      });
+      const rawProducts = await response.json();
+      const seenIds = new Set();
+      products = (Array.isArray(rawProducts) ? rawProducts : [])
+        .filter(product => {
+          const key = product && product.id ? String(product.id) : null;
+          if (key && seenIds.has(key)) return false;
+          if (key) seenIds.add(key);
+          return true;
+        })
+        .map(product => {
+          const hasDiscount = !!(product.original_price && Number(product.price) < Number(product.original_price));
+          return {
+            ...product,
+            src: product.image_url,
+            price: money(product.price),
+            originalPriceFormatted: hasDiscount ? money(product.original_price) : null,
+            hasDiscount
+          };
+        });
     } catch (err) {
       console.error('Error loading products for category', category, err);
     }
 
+    // Discard stale responses if another collection open/close occurred while fetching
+    if (requestToken !== collectionRequestSeq) return;
+
+    modalGrid.innerHTML = '';
     if (products.length === 0) {
       modalGrid.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:var(--gold);font-family:var(--font-heading);font-size:20px;font-style:italic;padding:60px 0;">Coming Soon — Stay Tuned</p>';
     } else {
@@ -879,6 +894,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function closeCollectionModal() {
+    ++collectionRequestSeq;
     collectionModal.classList.remove('open');
     collectionModal.inert = true;
     document.body.classList.remove('collection-modal-open');
