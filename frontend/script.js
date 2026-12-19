@@ -1006,7 +1006,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Tier 3: network fetch
       try {
-        const response = await fetch(`${API_BASE_URL}/products`);
+        const response = await fetch(`${API_BASE_URL}/products`, { cache: 'no-store' });
         if (!response.ok) return catalogueMemoryCache || [];
         const products = await response.json();
         catalogueMemoryCache = products;

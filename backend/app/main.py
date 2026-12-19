@@ -233,18 +233,18 @@ async def brand_contact():
 
 @app.get("/products")
 async def products():
-    return await db_query("SELECT * FROM products ORDER BY created_at DESC")
+    return await db_query("SELECT * FROM products WHERE in_stock = true ORDER BY created_at DESC")
 
 
 @app.get("/products/{category}")
 async def products_by_category(category: Category):
     if category == Category.necklaces:
         return await db_query(
-            "SELECT * FROM products WHERE category = ANY(%s) ORDER BY created_at DESC",
+            "SELECT * FROM products WHERE in_stock = true AND category = ANY(%s) ORDER BY created_at DESC",
             (["necklaces", "neckpieces", "necklace"],),
         )
     return await db_query(
-        "SELECT * FROM products WHERE category = %s ORDER BY created_at DESC",
+        "SELECT * FROM products WHERE in_stock = true AND category = %s ORDER BY created_at DESC",
         (category.value,),
     )
 
