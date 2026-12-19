@@ -560,16 +560,67 @@ main,
   border-bottom: 0;
 }
 
+/* ── Store Locator Strip (below navbar) ── */
+.store-locator-strip {
+  margin-top: 84px;
+  width: 100%;
+  background: #050505;
+  border-top: 1px solid rgba(201, 162, 75, 0.25);
+  border-bottom: 1px solid rgba(201, 162, 75, 0.28);
+  padding: 11px 24px;
+}
+
+.store-locator-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+}
+
+.store-locator-prefix {
+  color: var(--off-white);
+  font-weight: 400;
+  font-style: italic;
+}
+
+.store-locator-name {
+  display: inline-block;
+  color: var(--gold-light);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: opacity 0.4s var(--transition-smooth),
+    transform 0.4s var(--transition-smooth),
+    color 0.25s;
+}
+
+.store-locator-name:hover {
+  color: var(--gold-pale);
+}
+
+.store-locator-name.is-transitioning {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
 /* ── Hero Section ── */
 .hero {
-  min-height: 100vh;
+  min-height: calc(100vh - 130px);
   /* svh avoids URL-bar jump on mobile browsers; vh above is the fallback */
-  min-height: 100svh;
+  min-height: calc(100svh - 130px);
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 130px 20px 70px;
+  padding: 48px 20px 70px;
 }
 
 .hero-content {
@@ -2083,6 +2134,10 @@ body.collection-modal-open footer {
     height: 44px;
     border-color: rgba(201, 162, 75, 0.35);
   }
+
+  .store-locator-strip {
+    margin-top: 72px;
+  }
 }
 
 @media (max-width: 768px) {
@@ -2129,7 +2184,17 @@ body.collection-modal-open footer {
   /* Responsive backdrop image scaling is handled by object-fit */
 
   .hero {
-    padding: 110px 20px 60px;
+    padding: 40px 20px 60px;
+  }
+
+  .store-locator-strip {
+    margin-top: 66px;
+    padding: 10px 16px;
+  }
+
+  .store-locator-inner {
+    font-size: 14px;
+    gap: 8px;
   }
 
   .stepwell-divider {
@@ -2274,8 +2339,13 @@ body.collection-modal-open footer {
   }
 
   .hero {
-    min-height: 92vh;
-    padding: 100px 16px 56px;
+    min-height: calc(100vh - 108px);
+    min-height: calc(100svh - 108px);
+    padding: 36px 16px 56px;
+  }
+
+  .store-locator-strip {
+    margin-top: 62px;
   }
 
   .mirror-frame {

@@ -129,8 +129,49 @@ document.addEventListener('DOMContentLoaded', () => {
     revealElements.forEach(el => revealObserver.observe(el));
   }
 
-  // ── Load Store Locations ("Find us at") ──
+  // ── Load Store Locations ("Find us at" + black locator strip) ──
   const storesContainer = document.getElementById('storesContainer');
+  const storeLocatorName = document.getElementById('storeLocatorName');
+  let storeTickerTimer = null;
+
+  function startStoreLocatorTicker(stores) {
+    if (!storeLocatorName) return;
+    if (storeTickerTimer) {
+      clearInterval(storeTickerTimer);
+      storeTickerTimer = null;
+    }
+
+    const validStores = (Array.isArray(stores) ? stores : []).filter(
+      store => store && typeof store.landmark === 'string' && store.landmark.trim()
+    );
+
+    if (validStores.length === 0) {
+      storeLocatorName.textContent = 'Coming soon';
+      return;
+    }
+
+    let currentIndex = 0;
+    const applyStore = (store) => {
+      storeLocatorName.textContent = store.landmark.trim();
+    };
+
+    applyStore(validStores[0]);
+
+    if (validStores.length === 1) return;
+
+    storeTickerTimer = setInterval(() => {
+      currentIndex = (currentIndex + 1) % validStores.length;
+      if (reduceMotion) {
+        applyStore(validStores[currentIndex]);
+        return;
+      }
+      storeLocatorName.classList.add('is-transitioning');
+      setTimeout(() => {
+        applyStore(validStores[currentIndex]);
+        storeLocatorName.classList.remove('is-transitioning');
+      }, 380);
+    }, 3200);
+  }
   function safeMapsUrl(raw) {
     if (typeof raw !== 'string') return null;
     try {
@@ -287,13 +328,17 @@ document.addEventListener('DOMContentLoaded', () => {
     storesContainer.appendChild(table);
   }
 
-  if (storesContainer) {
+  if (storesContainer || storeLocatorName) {
     fetch(`${API_BASE_URL}/stores`)
       .then(response => (response.ok ? response.json() : []))
-      .then(renderStoresTable)
+      .then(stores => {
+        renderStoresTable(stores);
+        startStoreLocatorTicker(stores);
+      })
       .catch(err => {
         console.error('Error loading stores:', err);
         renderStoresTable([]);
+        startStoreLocatorTicker([]);
       });
   }
 
