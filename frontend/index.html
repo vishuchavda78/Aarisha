@@ -26,18 +26,19 @@
 
 <!-- ═══ NAVIGATION ═══ -->
 <nav class="navbar" id="navbar">
+  <button class="nav-icon-btn nav-menu-toggle" id="menuToggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobileMenu">
+    <svg class="menu-icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+    <svg class="menu-icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+  </button>
   <a href="#hero" class="nav-brand" aria-label="Aarisha home">The Aarisha</a>
   <div class="nav-links">
     <a href="#collections">Collections</a>
-    <a href="#about">Heritage</a>
+    <a href="#featured">Find us at</a>
+    <a href="#about">About us</a>
     <a href="#testimonials">Testimonials</a>
     <a href="#contact">Contact</a>
   </div>
   <div class="nav-actions">
-    <button class="nav-icon-btn nav-menu-toggle" id="menuToggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobileMenu">
-      <svg class="menu-icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
-      <svg class="menu-icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
-    </button>
     <button class="nav-icon-btn nav-search" id="searchToggle" type="button" aria-label="Search products">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     </button>
@@ -64,7 +65,8 @@
   <button class="mobile-menu-close" id="menuClose" type="button" aria-label="Close menu">&times;</button>
   <nav class="mobile-menu-nav" aria-label="Mobile navigation">
     <a href="#collections">Collections</a>
-    <a href="#about">Heritage</a>
+    <a href="#featured">Find us at</a>
+    <a href="#about">About us</a>
     <a href="#testimonials">Testimonials</a>
     <a href="#contact">Contact</a>
   </nav>
@@ -129,11 +131,13 @@
     </div>
   </section>
 
-  <!-- ═══ FEATURED ═══ -->
+  <!-- ═══ FIND US AT (STORE LOCATIONS) ═══ -->
   <section class="featured-section" id="featured">
-    <h2 class="section-heading reveal">Reflecting you</h2>
-    <div class="featured-scroll-wrapper">
-      <div class="featured-scroll" id="featuredScroll" role="region" aria-label="Featured products — scroll horizontally" tabindex="0"></div>
+    <h2 class="section-heading reveal">Find us at</h2>
+    <div class="stores-wrapper">
+      <div class="stores-table-container" id="storesContainer" aria-live="polite">
+        <p class="stores-empty">Store locations coming soon.</p>
+      </div>
     </div>
   </section>
 

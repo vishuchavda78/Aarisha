@@ -95,56 +95,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ═══════════════════════════════════════════
   // RANI KI VAV HERITAGE BACKDROP (DESIGN.md §Motif)
-  // One fixed full-screen monument line-art layer with a cursor-reactive line glow
-  // (pointer devices) or ambient pulse (touch/keyboard). Purely decorative:
-  // aria-hidden + pointer-events:none in the markup/CSS; nothing here blocks input.
+  // Periodic 8-second glow cycle is driven purely by CSS (.heritage-bg .motif-glow)
+  // across all pages; no cursor-movement glow is attached.
   // ═══════════════════════════════════════════
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const glowLayers = document.querySelectorAll('.heritage-bg[data-glow]');
-
-  if (glowLayers.length) {
-    // Cursor line-glow — a masked copy of the artwork brightens within ~240px of
-    // the pointer. The glow copy carries a drop-shadow filter so the LINES
-    // themselves emit light (not a radial light source). Position updates are
-    // rAF-batched; the glow fades via CSS opacity. The layer is fixed full-screen,
-    // so listeners live on document, not per-section.
-    glowLayers.forEach(layer => {
-      let rafId = null;
-      const onMove = event => {
-        if (rafId) return;
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          const rect = layer.getBoundingClientRect();
-          if (rect.width === 0 || rect.height === 0) return;
-          const x = ((event.clientX - rect.left) / rect.width) * 100;
-          const y = ((event.clientY - rect.top) / rect.height) * 100;
-          layer.style.setProperty('--glow-x', `${x.toFixed(2)}%`);
-          layer.style.setProperty('--glow-y', `${y.toFixed(2)}%`);
-          layer.classList.add('glowing');
-        });
-      };
-      const onLeave = () => layer.classList.remove('glowing');
-
-      // Use unified PointerEvents for mouse, touch, and stylus
-      document.addEventListener('pointermove', onMove, { passive: true });
-      document.addEventListener('pointerleave', onLeave);
-      document.addEventListener('pointerup', onLeave);
-      document.addEventListener('pointercancel', onLeave);
-    });
-
-    // Touch devices or hybrid devices with touch interface get the ambient pulse by default
-    const isTouchFriendly = window.matchMedia('(pointer: coarse)').matches;
-    if (isTouchFriendly && !reduceMotion) {
-      glowLayers.forEach(layer => layer.classList.add('pulse'));
-    }
-
-    // Keyboard users get the ambient pulse once they start tabbing
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Tab' && !reduceMotion && !glowLayers[0].classList.contains('pulse')) {
-        glowLayers.forEach(layer => layer.classList.add('pulse'));
-      }
-    });
-  }
 
   // ── Intersection Observer — Reveal Animations ──
   const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right');
@@ -175,66 +129,172 @@ document.addEventListener('DOMContentLoaded', () => {
     revealElements.forEach(el => revealObserver.observe(el));
   }
 
-  // ── Generate Featured Product Cards ──
-  const featuredScroll = document.getElementById('featuredScroll');
-  if (featuredScroll) {
-    fetch(`${API_BASE_URL}/products`)
-      .then(response => response.ok ? response.json() : [])
-      .then(products => products.forEach((product, index) => {
-      const card = document.createElement('div');
-      card.className = 'product-card reveal';
-      card.style.animationDelay = `${index * 80}ms`;
-      const outOfStock = product.in_stock === false;
-      const hasDiscount = product.original_price && Number(product.price) < Number(product.original_price);
-      const priceHTML = hasDiscount
-        ? `<span class="original-price">${money(product.original_price)}</span>${money(product.price)}`
-        : money(product.price);
-      card.innerHTML = `
-        <div class="product-card-img"><img src="${product.image_url}" alt="${product.name}"></div>
-        <div class="product-card-info">
-          <h4>${product.name}</h4>
-          <span class="price">${priceHTML}</span>
-        </div>
-        <div class="card-actions">
-          <button type="button" class="add-to-cart" ${outOfStock ? 'disabled' : ''}>${outOfStock ? 'Out of Stock' : 'Add to Cart'}</button>
-          <button type="button" class="order-whatsapp" ${outOfStock ? 'disabled' : ''}>Order on WhatsApp</button>
-        </div>`;
-      featuredScroll.appendChild(card);
-      card.querySelector('.add-to-cart').addEventListener('click', (e) => addToCart(product, e.currentTarget, e));
-      card.querySelector('.order-whatsapp').addEventListener('click', (e) => orderOnWhatsApp(product, e.currentTarget));
-      if (window.innerWidth <= 768) {
-        card.classList.add('visible');
-      } else {
-        revealObserver.observe(card);
+  // ── Load Store Locations ("Find us at") ──
+  const storesContainer = document.getElementById('storesContainer');
+  function safeMapsUrl(raw) {
+    if (typeof raw !== 'string') return null;
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+      return parsed.href;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractMapCoords(raw) {
+    if (typeof raw !== 'string') return null;
+    const patterns = [
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+      /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&](?:q|ll|center)=(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i,
+    ];
+    for (const pattern of patterns) {
+      const match = raw.match(pattern);
+      if (match) {
+        const lat = Number(match[1]);
+        const lng = Number(match[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          return { lat, lng };
+        }
       }
-    }))
-      .catch((err) => {
-        console.error('Error loading featured products:', err);
+    }
+    return null;
+  }
+
+  function createFallbackMapVisual() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 200 112');
+    svg.setAttribute('class', 'store-map-svg');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const paths = [
+      { d: 'M0 28 H200 M0 58 H200 M0 86 H200 M42 0 V112 M96 0 V112 M152 0 V112', stroke: 'rgba(201,162,75,0.18)', width: '1' },
+      { d: 'M0 78 Q60 52 115 62 T200 32', stroke: 'rgba(201,162,75,0.38)', width: '2' },
+      { d: 'M24 0 L132 112', stroke: 'rgba(201,162,75,0.22)', width: '1.5' },
+    ];
+    paths.forEach(cfg => {
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', cfg.d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', cfg.stroke);
+      path.setAttribute('stroke-width', cfg.width);
+      svg.appendChild(path);
+    });
+
+    const ring = document.createElementNS(svgNS, 'circle');
+    ring.setAttribute('cx', '100');
+    ring.setAttribute('cy', '48');
+    ring.setAttribute('r', '18');
+    ring.setAttribute('fill', 'rgba(201,162,75,0.14)');
+    ring.setAttribute('stroke', 'rgba(235,193,102,0.55)');
+    ring.setAttribute('stroke-width', '1');
+    svg.appendChild(ring);
+
+    const pin = document.createElementNS(svgNS, 'path');
+    pin.setAttribute('d', 'M100 30c-7.18 0-13 5.82-13 13 0 9.75 13 24 13 24s13-14.25 13-24c0-7.18-5.82-13-13-13zm0 17.5a4.5 4.5 0 110-9 4.5 4.5 0 010 9z');
+    pin.setAttribute('fill', '#ebc166');
+    svg.appendChild(pin);
+
+    return svg;
+  }
+
+  function renderStoresTable(stores) {
+    if (!storesContainer) return;
+    storesContainer.innerHTML = '';
+
+    const validStores = (Array.isArray(stores) ? stores : []).filter(
+      store => store && typeof store.landmark === 'string' && store.landmark.trim() && safeMapsUrl(store.maps_url)
+    );
+
+    if (validStores.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'stores-empty';
+      empty.textContent = 'Store locations coming soon.';
+      storesContainer.appendChild(empty);
+      return;
+    }
+
+    const table = document.createElement('table');
+    table.className = 'stores-table';
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    const landmarkTh = document.createElement('th');
+    landmarkTh.scope = 'col';
+    landmarkTh.textContent = 'Landmark';
+    const mapTh = document.createElement('th');
+    mapTh.scope = 'col';
+    mapTh.className = 'stores-col-map';
+    mapTh.textContent = 'Map';
+    headRow.appendChild(landmarkTh);
+    headRow.appendChild(mapTh);
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    validStores.forEach(store => {
+      const landmark = store.landmark.trim();
+      const mapsUrl = safeMapsUrl(store.maps_url);
+      const coords = extractMapCoords(mapsUrl);
+
+      const tr = document.createElement('tr');
+
+      const landmarkTd = document.createElement('td');
+      landmarkTd.className = 'store-landmark-cell';
+      const landmarkText = document.createElement('span');
+      landmarkText.className = 'store-landmark-text';
+      landmarkText.textContent = landmark;
+      landmarkTd.appendChild(landmarkText);
+
+      const mapTd = document.createElement('td');
+      mapTd.className = 'store-map-cell';
+
+      const mapLink = document.createElement('a');
+      mapLink.className = 'store-map-box';
+      mapLink.href = mapsUrl;
+      mapLink.target = '_blank';
+      mapLink.rel = 'noopener noreferrer';
+      mapLink.setAttribute('aria-label', `Open ${landmark} in Google Maps`);
+
+      if (coords) {
+        const iframe = document.createElement('iframe');
+        iframe.className = 'store-map-iframe';
+        iframe.src = `https://maps.google.com/maps?q=${coords.lat},${coords.lng}&z=15&output=embed`;
+        iframe.loading = 'lazy';
+        iframe.referrerPolicy = 'no-referrer-when-downgrade';
+        iframe.title = `Map preview for ${landmark}`;
+        iframe.tabIndex = -1;
+        iframe.setAttribute('aria-hidden', 'true');
+        mapLink.appendChild(iframe);
+      } else {
+        mapLink.appendChild(createFallbackMapVisual());
+      }
+
+      const label = document.createElement('span');
+      label.className = 'store-map-label';
+      label.textContent = 'Open in Maps ↗';
+      mapLink.appendChild(label);
+
+      mapTd.appendChild(mapLink);
+      tr.appendChild(landmarkTd);
+      tr.appendChild(mapTd);
+      tbody.appendChild(tr);
+    });
+
+    table.appendChild(tbody);
+    storesContainer.appendChild(table);
+  }
+
+  if (storesContainer) {
+    fetch(`${API_BASE_URL}/stores`)
+      .then(response => (response.ok ? response.json() : []))
+      .then(renderStoresTable)
+      .catch(err => {
+        console.error('Error loading stores:', err);
+        renderStoresTable([]);
       });
-
-    // Drag-to-scroll
-    let isDown = false, startX, scrollLeft;
-    featuredScroll.addEventListener('mousedown', (e) => {
-      isDown = true;
-      startX = e.pageX - featuredScroll.offsetLeft;
-      scrollLeft = featuredScroll.scrollLeft;
-    });
-    featuredScroll.addEventListener('mouseleave', () => isDown = false);
-    featuredScroll.addEventListener('mouseup', () => isDown = false);
-    featuredScroll.addEventListener('mousemove', (e) => {
-      if (!isDown) return;
-      e.preventDefault();
-      const x = e.pageX - featuredScroll.offsetLeft;
-      featuredScroll.scrollLeft = scrollLeft - (x - startX) * 1.5;
-    });
-
-    // Keyboard: arrow keys scroll the horizontal strip (RULES.md §4.2 — no
-    // interaction may depend on mouse-only gestures)
-    featuredScroll.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault();
-      featuredScroll.scrollBy({ left: event.key === 'ArrowRight' ? 280 : -280, behavior: reduceMotion ? 'auto' : 'smooth' });
-    });
   }
 
   // ── Collection Detail Modal ──
@@ -762,6 +822,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     collectionModal.classList.add('open');
     collectionModal.inert = false;
+    document.body.classList.add('collection-modal-open');
     updateScrollLock();
     collectionModal.scrollTop = 0;
     collectionModal.classList.remove('has-scrolled');
@@ -775,6 +836,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeCollectionModal() {
     collectionModal.classList.remove('open');
     collectionModal.inert = true;
+    document.body.classList.remove('collection-modal-open');
     navbar.classList.remove('modal-open');
     updateScrollLock();
     if (lastFocusedModal) lastFocusedModal.focus();

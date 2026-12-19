@@ -1,15 +1,21 @@
-"""FastAPI API for Aarisha. All Supabase access uses the server-side service key."""
+"""FastAPI API for Aarisha. All Neon PostgreSQL access uses server-side DATABASE_URL."""
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from enum import Enum
 import json
 import logging
 import os
 import time
+from typing import Any
+from uuid import UUID
 
+import anyio
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+import psycopg
+from psycopg.rows import dict_row
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,8 +34,7 @@ ENV_FILES = (
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILES, extra="ignore")
-    supabase_url: str = ""
-    supabase_service_role_key: str = ""
+    database_url: str = ""
     brand_whatsapp_number: str = "919157756560"
     instagram_access_token: str | None = None
     allowed_origins: str = "http://127.0.0.1:5500,http://localhost:5500"
@@ -172,26 +177,42 @@ class WhatsAppOrder(BaseModel):
     customer_phone: str = Field(min_length=5, max_length=30)
 
 
-async def supabase(method: str, table: str, *, params: dict | None = None, payload: object | None = None, prefer: str | None = None):
-    if not settings.supabase_url or not settings.supabase_service_role_key:
-        logger.error("Supabase credentials not configured in environment variables.")
+def _serialize_row(row: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in row.items():
+        if isinstance(value, UUID):
+            out[key] = str(value)
+        elif isinstance(value, Decimal):
+            out[key] = float(value)
+        elif isinstance(value, datetime):
+            out[key] = value.isoformat()
+        else:
+            out[key] = value
+    return out
+
+
+def _db_query_sync(query: str, params: tuple[Any, ...] | None = None) -> list[dict[str, Any]]:
+    with psycopg.connect(settings.database_url, row_factory=dict_row, autocommit=True, connect_timeout=15) as conn:
+        with conn.cursor() as cur:
+            cur.execute(query, params)
+            rows = cur.fetchall()
+            return [_serialize_row(row) for row in rows]
+
+
+async def db_query(query: str, params: tuple[Any, ...] | None = None) -> list[dict[str, Any]]:
+    if not settings.database_url:
+        logger.error("DATABASE_URL is not configured in environment variables.")
         raise HTTPException(
             status_code=500,
-            detail="Database configuration missing: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in environment variables.",
+            detail="Database configuration missing: DATABASE_URL must be set in environment variables.",
         )
-    headers = {"apikey": settings.supabase_service_role_key, "Authorization": f"Bearer {settings.supabase_service_role_key}"}
-    if prefer:
-        headers["Prefer"] = prefer
-    async with httpx.AsyncClient(timeout=15) as client:
-        response = await client.request(method, f"{settings.supabase_url.rstrip('/')}/rest/v1/{table}", headers=headers, params=params, json=payload)
-    if response.is_error:
-        try:
-            err_data = response.json()
-            err_msg = f"Database operation failed: {err_data.get('message', response.text)}"
-        except Exception:
-            err_msg = f"Database operation failed ({response.status_code}): {response.text}"
-        raise HTTPException(status_code=502, detail=err_msg)
-    return response.json() if response.content else []
+    try:
+        return await anyio.to_thread.run_sync(_db_query_sync, query, params)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Database query failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Database operation failed: {exc}")
 
 
 @app.get("/health")
@@ -212,12 +233,27 @@ async def brand_contact():
 
 @app.get("/products")
 async def products():
-    return await supabase("GET", "products", params={"select": "*", "order": "created_at.desc"})
+    return await db_query("SELECT * FROM products ORDER BY created_at DESC")
 
 
 @app.get("/products/{category}")
 async def products_by_category(category: Category):
-    return await supabase("GET", "products", params={"category": f"eq.{category.value}", "select": "*", "order": "created_at.desc"})
+    if category == Category.necklaces:
+        return await db_query(
+            "SELECT * FROM products WHERE category = ANY(%s) ORDER BY created_at DESC",
+            (["necklaces", "neckpieces", "necklace"],),
+        )
+    return await db_query(
+        "SELECT * FROM products WHERE category = %s ORDER BY created_at DESC",
+        (category.value,),
+    )
+
+
+@app.get("/stores")
+async def stores():
+    return await db_query(
+        "SELECT id, landmark, maps_url, created_at FROM stores ORDER BY created_at DESC"
+    )
 
 
 @app.post("/orders/whatsapp-link")
@@ -232,7 +268,10 @@ async def whatsapp_link(order: WhatsAppOrder):
 
     lines, total = [], Decimal("0")
     for item in order.items:
-        rows = await supabase("GET", "products", params={"id": f"eq.{item.product_id}", "select": "name,price,in_stock"})
+        rows = await db_query(
+            "SELECT name, price, in_stock FROM products WHERE id::text = %s LIMIT 1",
+            (item.product_id,),
+        )
         if not rows or not rows[0]["in_stock"]:
             raise HTTPException(status_code=422, detail="One or more products are unavailable")
         product = rows[0]

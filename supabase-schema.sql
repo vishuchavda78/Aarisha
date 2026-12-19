@@ -1,18 +1,17 @@
 -- ==============================================================================
--- AARISHA — SUPABASE DATABASE SCHEMA
+-- AARISHA & AARISHA ADMIN — NEON POSTGRESQL SCHEMA (SINGLE QUERY)
 -- ==============================================================================
--- Shared catalogue database schema used by Aarisha storefront and AarishaAdmin.
--- See /supabase_production.sql at the workspace root for the master production script.
+-- Copy and run this entire script once in the Neon SQL Editor.
 
-create extension if not exists pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-create table if not exists products (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  price numeric(10,2) not null check (price >= 0),
-  original_price numeric(10,2) check (original_price is null or original_price >= 0),
-  category text not null check (
-    category in (
+CREATE TABLE IF NOT EXISTS products (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  price numeric(10,2) NOT NULL CHECK (price >= 0),
+  original_price numeric(10,2) CHECK (original_price IS NULL OR original_price >= 0),
+  category text NOT NULL CHECK (
+    category IN (
       'rings',
       'necklaces',
       'neckpieces',
@@ -21,28 +20,21 @@ create table if not exists products (
       'earrings'
     )
   ),
-  image_url text not null,
+  image_url text NOT NULL,
   description text,
-  in_stock boolean not null default true,
-  created_at timestamptz not null default now()
+  in_stock boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Performance Indexes
-create index if not exists idx_products_category on products (category);
-create index if not exists idx_products_created_at on products (created_at desc);
-create index if not exists idx_products_in_stock on products (in_stock);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products (category);
+CREATE INDEX IF NOT EXISTS idx_products_created_at ON products (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_products_in_stock ON products (in_stock);
 
--- Row Level Security
-alter table products enable row level security;
+CREATE TABLE IF NOT EXISTS stores (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  landmark text NOT NULL,
+  maps_url text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 
--- Public Product Read
-drop policy if exists "Allow public read access" on products;
-drop policy if exists "public product read" on products;
-create policy "Allow public read access" on products for select using (true);
-
--- Service Role Full Access
-drop policy if exists "Allow service role full access" on products;
-create policy "Allow service role full access" on products
-  for all
-  using (auth.role() = 'service_role')
-  with check (auth.role() = 'service_role');
+CREATE INDEX IF NOT EXISTS idx_stores_created_at ON stores (created_at DESC);
